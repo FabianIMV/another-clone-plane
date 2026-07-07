@@ -16,6 +16,14 @@ low-poly propios, sin assets de terceros.
 - Compra mejoras con las cartas de abajo. La partida se guarda sola (localStorage).
 - Llega a la distancia meta para subir de nivel.
 
+## 🛩️ Evolución y escenarios
+
+- Cada **3 niveles** el avión evoluciona: **Planeador ✈️ → Avioneta 🛩️ → Jet ⚡ → Cohete 🚀**.
+  Cada tipo lanza más rápido, planea mejor y trae más combustible (editable en
+  `PLANE_TIERS` dentro de `game.js`).
+- Cada nivel cambia el **escenario** (ciclo de 4): Desierto → Oasis → Nieve → Volcán
+  (colores en `THEMES` dentro de `game.js`).
+
 ## ⚙️ Trucos y ajustes en vivo
 
 Botón **⚙️** arriba a la derecha:
@@ -24,7 +32,7 @@ Botón **⚙️** arriba a la derecha:
 - Gravedad
 - Potencia del boost y combustible extra
 - Multiplicador de dinero (hasta 100x)
-- Botones de +1M monedas, +10 niveles a todo, borrar partida
+- Botones de +1M monedas, +1 nivel de mundo (para ver los aviones/escenarios), +10 niveles a todo, borrar partida
 
 Para cambios permanentes, edita el objeto `CONFIG` al inicio de [`game.js`](game.js):
 velocidad de lanzamiento, planeo, costos de mejoras, crecimiento de metas, etc.

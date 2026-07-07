@@ -37,6 +37,7 @@ const CONFIG = {
   // Progresión de niveles
   goalBase: 300,             // metros para pasar el nivel 1
   goalGrowth: 1.35,          // la meta crece 35% por nivel
+  levelsPerPlane: 3,         // cada cuántos niveles evoluciona el avión
 
   // Mundo
   corridorHalfWidth: 26,     // ancho del pasillo libre entre ruinas
@@ -77,10 +78,10 @@ function load() {
 }
 load();
 
-// Derivados de las mejoras
-const launchSpeed = () => CONFIG.baseLaunchSpeed + (state.up.slingshot - 1) * CONFIG.launchSpeedPerLevel;
-const glideFactor = () => Math.min(CONFIG.glideMax, CONFIG.glideBase + (state.up.plane - 1) * CONFIG.glidePerLevel);
-const maxFuel     = () => (CONFIG.fuelBase + (state.up.plane - 1) * CONFIG.fuelPerLevel) * LIVE.fuelMult;
+// Derivados de las mejoras (tier() = tipo de avión actual, definido más abajo)
+const launchSpeed = () => (CONFIG.baseLaunchSpeed + (state.up.slingshot - 1) * CONFIG.launchSpeedPerLevel) * tier().speedMult;
+const glideFactor = () => Math.min(CONFIG.glideMax, CONFIG.glideBase + (state.up.plane - 1) * CONFIG.glidePerLevel + tier().glideBonus);
+const maxFuel     = () => (CONFIG.fuelBase + (state.up.plane - 1) * CONFIG.fuelPerLevel) * tier().fuelMult * LIVE.fuelMult;
 const incomeMult  = () => 1 + (state.up.income - 1) * CONFIG.incomeMultPerLevel;
 const upgradeCost = (k) => Math.round(CONFIG.costs[k] * Math.pow(CONFIG.costGrowth, state.up[k] - 1));
 const levelGoal   = () => Math.round(CONFIG.goalBase * Math.pow(CONFIG.goalGrowth, state.level - 1));
@@ -132,7 +133,28 @@ const MAT = {
   gold:   new THREE.MeshLambertMaterial({ color: 0xffc93c, emissive: 0x996b00 }),
   green:  new THREE.MeshLambertMaterial({ color: 0x39d353 }),
   teal:   new THREE.MeshLambertMaterial({ color: 0x9fd8cb }),
+  grey:   new THREE.MeshLambertMaterial({ color: 0x91a7bd }),
+  yellow: new THREE.MeshLambertMaterial({ color: 0xffd54f }),
 };
+
+// --- Temas de escenario: cambian con cada nivel (ciclo de 4) ---
+const THEMES = [
+  { name: 'Desierto', sky: 0x7ee3e8, fog: 0xbfeef0, sand: 0xf2dfae, sand2: 0xecd193, ruin: 0xd8bd94, ruinDark: 0xc4a87e, pyramid: 0x9fd8cb },
+  { name: 'Oasis',    sky: 0x86e0ff, fog: 0xcdf3e1, sand: 0xbfe08a, sand2: 0xa7d276, ruin: 0xa3bd8e, ruinDark: 0x87a276, pyramid: 0xf0d9a0 },
+  { name: 'Nieve',    sky: 0xbfe6ff, fog: 0xe8f4ff, sand: 0xf4f8ff, sand2: 0xe2ecf7, ruin: 0xcdd8e6, ruinDark: 0xb4c2d4, pyramid: 0x8fb7d9 },
+  { name: 'Volcán',   sky: 0xffb27d, fog: 0xffd0a8, sand: 0x9a7a66, sand2: 0x8a6a58, ruin: 0x7e665c, ruinDark: 0x6a564e, pyramid: 0xd96b4a },
+];
+
+function applyTheme() {
+  const t = THEMES[(state.level - 1) % THEMES.length];
+  scene.background.set(t.sky);
+  scene.fog.color.set(t.fog);
+  MAT.sand.color.set(t.sand);
+  MAT.sand2.color.set(t.sand2);
+  MAT.ruin.color.set(t.ruin);
+  MAT.ruinDark.color.set(t.ruinDark);
+  MAT.teal.color.set(t.pyramid);
+}
 
 // Suelo infinito (se recicla siguiendo al avión)
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), MAT.sand);
@@ -148,8 +170,15 @@ for (let i = 0; i < 24; i++) {
   dunes.add(d);
 }
 
-// --- Avión (planeador blanco de alas largas, como en las fotos) ---
-function buildPlane() {
+// --- Aviones: el modelo evoluciona cada CONFIG.levelsPerPlane niveles ---
+const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa726 });
+function addFlame(g, z, size = 1) {
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3 * size, 1.6 * size, 8), flameMat);
+  flame.rotation.x = Math.PI / 2; flame.position.z = z; flame.visible = false;
+  flame.name = 'flame'; g.add(flame);
+}
+
+function buildGlider() { // planeador blanco de alas largas
   const g = new THREE.Group();
   const fus = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 4.6, 6, 10), MAT.white);
   fus.rotation.x = Math.PI / 2; fus.castShadow = true; g.add(fus);
@@ -163,13 +192,97 @@ function buildPlane() {
   tail.position.set(0, 0.2, -2.6); g.add(tail);
   const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 0.9), MAT.red);
   fin.position.set(0, 0.7, -2.7); g.add(fin);
-  // Llama del cohete (visible solo con boost)
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.6, 8), new THREE.MeshBasicMaterial({ color: 0xffa726 }));
-  flame.rotation.x = Math.PI / 2; flame.position.z = -3.4; flame.visible = false;
-  flame.name = 'flame'; g.add(flame);
+  addFlame(g, -3.4);
   return g;
 }
-const plane = buildPlane(); scene.add(plane);
+
+function buildProp() { // avioneta roja de hélice
+  const g = new THREE.Group();
+  const fus = new THREE.Mesh(new THREE.CapsuleGeometry(0.62, 3.4, 6, 10), MAT.red);
+  fus.rotation.x = Math.PI / 2; fus.castShadow = true; g.add(fus);
+  const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 0.6, 10), MAT.dark);
+  cowl.rotation.x = Math.PI / 2; cowl.position.z = 2.3; g.add(cowl);
+  const prop = new THREE.Group(); prop.name = 'prop'; prop.position.z = 2.7;
+  for (let i = 0; i < 2; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.8, 0.1), MAT.dark);
+    blade.rotation.z = i * Math.PI / 2; prop.add(blade);
+  }
+  g.add(prop);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.24, 2), MAT.white);
+  wing.position.set(0, 0.4, 0.5); wing.castShadow = true; g.add(wing);
+  for (const s of [-1, 1]) {
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 2), MAT.red);
+    tip.position.set(s * 4, 0.4, 0.5); g.add(tip);
+  }
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 1), MAT.white);
+  tail.position.set(0, 0.25, -2.2); g.add(tail);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.3, 1), MAT.red);
+  fin.position.set(0, 0.8, -2.3); g.add(fin);
+  addFlame(g, -3.1);
+  return g;
+}
+
+function buildJet() { // jet gris de alas en flecha
+  const g = new THREE.Group();
+  const fus = new THREE.Mesh(new THREE.CapsuleGeometry(0.52, 4.8, 6, 10), MAT.grey);
+  fus.rotation.x = Math.PI / 2; fus.castShadow = true; g.add(fus);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 10), MAT.dark);
+  nose.rotation.x = Math.PI / 2; nose.position.z = 3.4; g.add(nose);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), MAT.dark);
+  canopy.position.set(0, 0.45, 1.2); canopy.scale.set(0.8, 0.6, 1.6); g.add(canopy);
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 2.4), MAT.grey);
+    wing.position.set(s * 2.6, 0.1, -0.4);
+    wing.rotation.y = s * 0.55; wing.castShadow = true; g.add(wing);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.4, 1.1), MAT.red);
+    fin.position.set(s * 0.7, 0.8, -2.6); fin.rotation.z = -s * 0.35; g.add(fin);
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.6, 8), MAT.dark);
+    engine.rotation.x = Math.PI / 2; engine.position.set(s * 1.1, -0.25, -1.8); g.add(engine);
+  }
+  addFlame(g, -3.6, 1.4);
+  return g;
+}
+
+function buildRocket() { // cohete blanco y rojo
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 4.6, 12), MAT.white);
+  body.rotation.x = Math.PI / 2; body.castShadow = true; g.add(body);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.76, 1.8, 12), MAT.red);
+  nose.rotation.x = Math.PI / 2; nose.position.z = 3.2; g.add(nose);
+  const porthole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 10), MAT.dark);
+  porthole.rotation.z = Math.PI / 2; porthole.rotation.y = Math.PI / 2;
+  porthole.position.set(0, 0.72, 1.1); g.add(porthole);
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.6), MAT.yellow);
+    wing.position.set(s * 1.6, 0, 0.2); g.add(wing);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.2, 1.8), MAT.red);
+    fin.position.set(s * 0.8, 0, -2); fin.rotation.z = s * 1.1; g.add(fin);
+  }
+  const finUp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.6, 1.8), MAT.red);
+  finUp.position.set(0, 1, -2); g.add(finUp);
+  addFlame(g, -3.6, 2);
+  return g;
+}
+
+// Cada tipo de avión mejora velocidad de salida, planeo y combustible.
+const PLANE_TIERS = [
+  { name: 'PLANEADOR', emoji: '✈️', speedMult: 1.00, glideBonus: 0.00, fuelMult: 1.0, build: buildGlider },
+  { name: 'AVIONETA',  emoji: '🛩️', speedMult: 1.20, glideBonus: 0.05, fuelMult: 1.5, build: buildProp },
+  { name: 'JET',       emoji: '⚡',  speedMult: 1.45, glideBonus: 0.10, fuelMult: 2.1, build: buildJet },
+  { name: 'COHETE',    emoji: '🚀', speedMult: 1.80, glideBonus: 0.14, fuelMult: 3.0, build: buildRocket },
+];
+const tierIndex = () => Math.min(Math.floor((state.level - 1) / CONFIG.levelsPerPlane), PLANE_TIERS.length - 1);
+const tier = () => PLANE_TIERS[tierIndex()];
+
+let plane = buildGlider(); scene.add(plane);
+let currentTierIdx = 0;
+function syncPlaneTier() {
+  if (tierIndex() === currentTierIdx) return;
+  currentTierIdx = tierIndex();
+  scene.remove(plane);
+  plane = tier().build();
+  scene.add(plane);
+}
 
 // --- Resortera: dos postes rojos + gomas verdes ---
 const slingshot = new THREE.Group(); scene.add(slingshot);
@@ -284,7 +397,7 @@ function clearWorld() {
 // ----------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const ui = {
-  money: $('money-text'), level: $('level-text'), goal: $('goal-text'),
+  money: $('money-text'), level: $('level-text'),
   centerMsg: $('center-msg'), flightDist: $('flight-dist'),
   shop: $('shop'), speedo: $('speedo'), speedText: $('speed-text'),
   progressWrap: $('progress-wrap'), progressFill: $('progress-fill'),
@@ -302,7 +415,10 @@ function fmtMoney(n) {
 function refreshShop() {
   ui.money.textContent = fmtMoney(state.money);
   ui.level.textContent = state.level;
-  ui.goal.textContent = levelGoal();
+  const t = tier();
+  document.querySelector('#level-badge small').textContent = `${t.emoji} ${t.name} · meta ${levelGoal()}m`;
+  document.querySelector('#card-plane .head span').textContent = t.name;
+  document.querySelector('#card-plane .icon').textContent = t.emoji;
   for (const k of ['slingshot', 'plane', 'income']) {
     const cost = upgradeCost(k);
     $('lvl-' + k).textContent = state.up[k];
@@ -365,6 +481,8 @@ function setPhase(p) {
 }
 
 function resetToReady() {
+  syncPlaneTier();
+  applyTheme();
   plane.position.set(0, 2.2, -6);
   plane.rotation.set(0, 0, 0);
   state.vel.set(0, 0, 0);
@@ -396,11 +514,15 @@ function endFlight() {
   const coinMoney = Math.round(state.coinsThisRun * CONFIG.coinValue * incomeMult() * LIVE.moneyCheat);
   state.money += distMoney + coinMoney;
 
+  const oldTier = tierIndex();
   const leveledUp = state.dist >= levelGoal();
   if (leveledUp) state.level++;
   save();
 
-  $('results-title').textContent = leveledUp ? `¡NIVEL ${state.level}! 🎉` : '¡Buen vuelo! ✈️';
+  const newPlane = tierIndex() !== oldTier;
+  $('results-title').textContent = newPlane
+    ? `¡AVIÓN NUEVO: ${tier().name}! ${tier().emoji}`
+    : leveledUp ? `¡NIVEL ${state.level}! 🎉` : '¡Buen vuelo! ✈️';
   $('res-dist').textContent = Math.round(state.dist) + ' m';
   $('res-coins').textContent = state.coinsThisRun;
   $('res-mult').textContent = 'x' + (incomeMult() * LIVE.moneyCheat).toFixed(2).replace(/\.?0+$/, '');
@@ -446,6 +568,10 @@ bindSlider('in-fuel', 'out-fuel', v => LIVE.fuelMult = v, v => v.toFixed(1) + 'x
 bindSlider('in-money', 'out-money', v => LIVE.moneyCheat = v, v => v + 'x');
 
 $('cheat-money').addEventListener('pointerdown', () => { state.money += 1_000_000; save(); refreshShop(); });
+$('cheat-level').addEventListener('pointerdown', () => {
+  state.level++; save();
+  if (state.phase === 'ready') resetToReady(); else refreshShop();
+});
 $('cheat-maxup').addEventListener('pointerdown', () => {
   state.up.slingshot += 10; state.up.plane += 10; state.up.income += 10;
   save(); refreshShop();
@@ -477,6 +603,10 @@ function tick(now) {
     plane.position.y = 2.2 + pull * 0.12;
     if (stretchT >= 1) { stretchT = -1; doRelease(); }
   }
+
+  // Hélice de la avioneta
+  const prop = plane.getObjectByName('prop');
+  if (prop) prop.rotation.z += dt * (state.phase === 'flying' ? 45 : 5);
 
   if (state.phase === 'flying') {
     const v = state.vel;
