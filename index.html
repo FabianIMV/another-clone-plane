@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Sling Glider 3D</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#7ee3e8;
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    touch-action:none; user-select:none; -webkit-user-select:none; }
+  #game-canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+
+  #ui { position:fixed; inset:0; pointer-events:none; display:flex; flex-direction:column; }
+  .hud-top { display:flex; justify-content:space-between; align-items:flex-start;
+    padding:calc(env(safe-area-inset-top, 0px) + 12px) 12px 0 12px; }
+
+  /* --- contador de monedas --- */
+  #money-pill { display:flex; align-items:center; gap:8px; background:linear-gradient(#ffcf3f,#f5a623);
+    border:3px solid #fff; border-radius:999px; padding:6px 18px 6px 8px;
+    box-shadow:0 4px 0 rgba(0,0,0,.15); font-weight:800; font-size:22px; color:#7a4a00; }
+  #money-pill .coin { width:30px; height:30px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #ffe98a, #f0a500 70%);
+    border:3px solid #c97e00; display:flex; align-items:center; justify-content:center;
+    color:#fff; font-size:16px; font-weight:900; }
+
+  /* --- badge de nivel --- */
+  #level-badge { background:linear-gradient(#6db3ff,#3f8ef0); border:3px solid #fff;
+    border-radius:14px; padding:6px 14px; color:#fff; font-weight:800; font-size:18px;
+    box-shadow:0 4px 0 rgba(0,0,0,.15); text-align:center; }
+  #level-badge small { display:block; font-size:11px; font-weight:700; opacity:.9; }
+
+  /* --- botón de trucos --- */
+  #btn-cheats { pointer-events:auto; background:linear-gradient(#b78cff,#8a5cf5); border:3px solid #fff;
+    border-radius:14px; color:#fff; font-weight:800; font-size:15px; padding:8px 12px;
+    box-shadow:0 4px 0 rgba(0,0,0,.15); cursor:pointer; margin-left:8px; }
+
+  /* --- aviso central --- */
+  #center-msg { position:absolute; top:38%; left:0; right:0; text-align:center;
+    font-size:min(11vw,54px); font-weight:900; color:#fff; letter-spacing:1px;
+    -webkit-text-stroke:2.5px #2b2b2b; paint-order:stroke fill;
+    text-shadow:0 4px 0 rgba(0,0,0,.2); animation:pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
+
+  #flight-dist { position:absolute; top:30%; left:0; right:0; text-align:center;
+    font-size:min(9vw,44px); font-weight:900; color:#fff;
+    -webkit-text-stroke:2px #2b2b2b; paint-order:stroke fill; display:none; }
+
+  /* --- velocímetro --- */
+  #speedo { position:absolute; left:14px; bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);
+    width:130px; height:130px; display:none; }
+  #speedo canvas { width:100%; height:100%; }
+  #speedo .kmh { position:absolute; right:2px; top:50%; transform:translateY(-58%);
+    font-weight:900; font-size:24px; color:#fff; -webkit-text-stroke:1.5px #333; paint-order:stroke fill; text-align:right; }
+  #speedo .kmh small { display:block; font-size:12px; }
+  #boost-hint { position:absolute; left:50%; bottom:14px; transform:translateX(-50%);
+    width:56px; height:56px; border-radius:50%; background:linear-gradient(#4fc3f7,#1e88e5);
+    border:4px solid #fff; display:flex; align-items:center; justify-content:center; font-size:26px;
+    box-shadow:0 4px 8px rgba(0,0,0,.25); }
+
+  /* --- barra de progreso del nivel --- */
+  #progress-wrap { position:absolute; right:16px; top:14%; height:46%; width:26px; display:none; }
+  #progress-track { position:absolute; inset:0; background:#23315c; border-radius:999px;
+    border:3px solid #fff; overflow:hidden; }
+  #progress-fill { position:absolute; left:0; right:0; bottom:0; height:0%;
+    background:linear-gradient(#ffd54f,#ff9800); }
+  #progress-plane { position:absolute; left:50%; bottom:0%; transform:translate(-50%,50%);
+    font-size:30px; filter:drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+  #progress-flag { position:absolute; top:-30px; left:50%; transform:translateX(-50%); font-size:24px; }
+  #progress-pct { position:absolute; left:50%; transform:translateX(-50%); bottom:-24px;
+    color:#fff; font-weight:800; font-size:13px; -webkit-text-stroke:1px #333; paint-order:stroke fill; }
+
+  /* --- cartas de mejora --- */
+  #shop { margin-top:auto; display:flex; gap:10px; justify-content:center; align-items:flex-end;
+    padding:0 10px calc(env(safe-area-inset-bottom, 0px) + 14px) 10px; }
+  .card { pointer-events:auto; width:min(30vw,150px); background:#f4eede; border-radius:16px;
+    border:3px solid #fff; box-shadow:0 5px 0 rgba(0,0,0,.18); overflow:hidden; cursor:pointer;
+    transition:transform .08s; }
+  .card:active { transform:scale(.96); }
+  .card .head { display:flex; justify-content:space-between; align-items:center;
+    background:#4a5a78; color:#fff; font-weight:800; font-size:12px; padding:5px 8px; letter-spacing:.5px; }
+  .card .head .lvl { background:#2f3c55; border-radius:999px; padding:2px 8px; font-size:12px; }
+  .card .icon { height:64px; display:flex; align-items:center; justify-content:center; font-size:44px; }
+  .card .pips { display:flex; gap:3px; padding:0 8px 6px 8px; }
+  .card .pips span { flex:1; height:8px; border-radius:3px; background:#d7d0bd; }
+  .card .btn { margin:0 8px 8px 8px; border-radius:10px; text-align:center; color:#fff;
+    font-weight:800; font-size:13px; padding:7px 4px; letter-spacing:.5px;
+    box-shadow:0 3px 0 rgba(0,0,0,.2); }
+  .card .btn .cost { font-size:14px; }
+  .card.disabled { filter:grayscale(.7); opacity:.75; }
+  #card-slingshot .btn { background:linear-gradient(#8bc34a,#5a9e1f); }
+  #card-slingshot .pips span.on { background:#8bc34a; }
+  #card-plane .btn { background:linear-gradient(#ef5350,#d32f2f); }
+  #card-plane .pips span.on { background:#ef5350; }
+  #card-income .btn { background:linear-gradient(#ffb74d,#f57c00); }
+  #card-income .pips span.on { background:#ffb74d; }
+  .card .mult { text-align:center; font-weight:900; color:#e6a100; font-size:15px;
+    -webkit-text-stroke:.8px #7a4a00; paint-order:stroke fill; margin-top:-6px; }
+
+  /* --- resultados --- */
+  #results { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(20,25,45,.45); pointer-events:auto; }
+  #results .panel { background:#fff; border-radius:22px; padding:26px 30px; text-align:center;
+    min-width:min(80vw,340px); box-shadow:0 10px 30px rgba(0,0,0,.35); animation:pop .25s ease-out; }
+  @keyframes pop { from{transform:scale(.7);opacity:0} to{transform:scale(1);opacity:1} }
+  #results h2 { color:#3f51b5; font-size:26px; margin-bottom:10px; }
+  #results .row { display:flex; justify-content:space-between; font-size:17px; font-weight:700;
+    color:#555; margin:6px 0; }
+  #results .row b { color:#f57c00; }
+  #results .total { font-size:24px; color:#2e7d32; font-weight:900; margin:12px 0; }
+  #results button { background:linear-gradient(#8bc34a,#5a9e1f); border:none; color:#fff;
+    font-size:18px; font-weight:800; border-radius:12px; padding:12px 34px; cursor:pointer;
+    box-shadow:0 4px 0 rgba(0,0,0,.2); }
+
+  /* --- panel de trucos --- */
+  #cheats { position:absolute; top:0; right:0; bottom:0; width:min(84vw,320px);
+    background:rgba(25,28,45,.96); color:#fff; padding:18px; transform:translateX(105%);
+    transition:transform .25s; pointer-events:auto; overflow-y:auto; z-index:10; }
+  #cheats.open { transform:translateX(0); }
+  #cheats h3 { margin-bottom:4px; font-size:20px; color:#b78cff; }
+  #cheats p.tip { font-size:12px; color:#aab; margin-bottom:14px; }
+  #cheats label { display:block; font-size:13px; font-weight:700; margin:12px 0 4px; color:#cdf; }
+  #cheats label output { float:right; color:#ffd54f; }
+  #cheats input[type=range] { width:100%; }
+  #cheats .btnrow { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  #cheats .btnrow button { flex:1; min-width:120px; border:none; border-radius:10px; padding:10px;
+    font-weight:800; cursor:pointer; color:#fff; }
+  #cheat-money { background:#f5a623; }
+  #cheat-maxup { background:#5a9e1f; }
+  #cheat-reset { background:#d32f2f; }
+  #cheat-close { background:#546e7a; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<div id="ui">
+  <div class="hud-top">
+    <div id="money-pill"><span class="coin">$</span><span id="money-text">0</span></div>
+    <div style="display:flex; align-items:flex-start;">
+      <div id="level-badge">LVL <span id="level-text">1</span><small>🚀 meta <span id="goal-text">300</span>m</small></div>
+      <button id="btn-cheats">⚙️</button>
+    </div>
+  </div>
+
+  <div id="center-msg">TOCA PARA VOLAR</div>
+  <div id="flight-dist">0M</div>
+
+  <div id="progress-wrap">
+    <div id="progress-flag">🏁</div>
+    <div id="progress-track"><div id="progress-fill"></div></div>
+    <div id="progress-plane">✈️</div>
+    <div id="progress-pct">0%</div>
+  </div>
+
+  <div id="speedo">
+    <canvas id="speedo-canvas" width="260" height="260"></canvas>
+    <div class="kmh"><span id="speed-text">0</span><small>KM/H</small></div>
+    <div id="boost-hint">🚀</div>
+  </div>
+
+  <div id="shop">
+    <div class="card" id="card-slingshot">
+      <div class="head"><span>RESORTERA</span><span class="lvl" id="lvl-slingshot">1</span></div>
+      <div class="icon">🏹</div>
+      <div class="pips" id="pips-slingshot"></div>
+      <div class="btn">MEJORAR<div class="cost" id="cost-slingshot">$100</div></div>
+    </div>
+    <div class="card" id="card-plane">
+      <div class="head"><span>AVIÓN</span><span class="lvl" id="lvl-plane">1</span></div>
+      <div class="icon">✈️</div>
+      <div class="pips" id="pips-plane"></div>
+      <div class="btn">MEJORAR<div class="cost" id="cost-plane">$150</div></div>
+    </div>
+    <div class="card" id="card-income">
+      <div class="head"><span>INGRESOS</span><span class="lvl" id="lvl-income">1</span></div>
+      <div class="icon">💰</div>
+      <div class="mult" id="mult-income">x1</div>
+      <div class="pips" id="pips-income"></div>
+      <div class="btn">MEJORAR<div class="cost" id="cost-income">$200</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="results">
+  <div class="panel">
+    <h2 id="results-title">¡Buen vuelo! ✈️</h2>
+    <div class="row"><span>Distancia</span><b id="res-dist">0 m</b></div>
+    <div class="row"><span>Monedas recogidas</span><b id="res-coins">0</b></div>
+    <div class="row"><span>Multiplicador</span><b id="res-mult">x1</b></div>
+    <div class="total" id="res-total">+$0</div>
+    <button id="btn-continue">CONTINUAR</button>
+  </div>
+</div>
+
+<div id="cheats">
+  <h3>⚙️ Trucos y ajustes</h3>
+  <p class="tip">Todo se aplica en vivo. Los valores de física base también se pueden editar en <b>game.js → CONFIG</b>.</p>
+  <label>Velocidad del juego <output id="out-timescale">1.0x</output></label>
+  <input type="range" id="in-timescale" min="0.25" max="5" step="0.25" value="1">
+  <label>Gravedad <output id="out-gravity">22</output></label>
+  <input type="range" id="in-gravity" min="4" max="50" step="1" value="22">
+  <label>Potencia del boost <output id="out-boost">1.0x</output></label>
+  <input type="range" id="in-boost" min="0.5" max="6" step="0.25" value="1">
+  <label>Combustible extra <output id="out-fuel">1.0x</output></label>
+  <input type="range" id="in-fuel" min="0.5" max="10" step="0.5" value="1">
+  <label>Multiplicador de dinero (truco) <output id="out-money">1x</output></label>
+  <input type="range" id="in-money" min="1" max="100" step="1" value="1">
+  <div class="btnrow">
+    <button id="cheat-money">💰 +1M monedas</button>
+    <button id="cheat-maxup">⬆️ +10 niveles a todo</button>
+    <button id="cheat-reset">🗑️ Borrar partida</button>
+    <button id="cheat-close">Cerrar</button>
+  </div>
+</div>
+
+<script type="module" src="./game.js"></script>
+</body>
+</html>
